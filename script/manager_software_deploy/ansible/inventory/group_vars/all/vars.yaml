@@ -93,22 +93,22 @@ kyverno_minor: 1
 ### DHRC バージョン ####################################
 
 # dci_commonバージョン
-dci_common_version: v1.0.0  # dci_commonリポジトリのブランチ/タグ
+dci_common_version: v1.1.0  # dci_commonリポジトリのブランチ/タグ
 
 # dci_managerバージョン
-dci_manager_version: v1.0.0  # dci_managerリポジトリのブランチ/タグ
+dci_manager_version: v1.1.0  # dci_managerリポジトリのブランチ/タグ
 
 # dci_physical_infrastructureバージョン
-dci_physical_infrastructure_version: v1.0.0  # dci_physical_infrastructureリポジトリのブランチ/タグ
+dci_physical_infrastructure_version: v1.1.0  # dci_physical_infrastructureリポジトリのブランチ/タグ
 
 # dci_tenant_infrastructureバージョン
-dci_tenant_infrastructure_version: v1.0.0  # dci_tenant_infrastructureリポジトリのブランチ/タグ
+dci_tenant_infrastructure_version: v1.1.0  # dci_tenant_infrastructureリポジトリのブランチ/タグ
 
 ### DHRC 各コンポーネントのimage名・バージョン ######################
 # バージョン
-tag_manager_version: 1.0.0
-tag_physical_version: 1.0.0
-tag_tenant_version: 1.0.0
+tag_manager_version: 1.1.0
+tag_physical_version: 1.1.0
+tag_tenant_version: 1.1.0
 
 # リソースプール管理
 # tag_manager_versionと同一バージョンを使用

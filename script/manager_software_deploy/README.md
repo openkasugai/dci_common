@@ -105,15 +105,15 @@ db_init_file: "/path/to/work/dci_common/script/support_tools/pre_setup_tools/con
 **DCIコンポーネント：**
 ```yaml
 # リポジトリバージョン（ブランチ/タグ）
-dci_common_version: v1.0.0
-dci_manager_version: v1.0.0
-dci_physical_infrastructure_version: v1.0.0
-dci_tenant_infrastructure_version: v1.0.0
+dci_common_version: v1.1.0
+dci_manager_version: v1.1.0
+dci_physical_infrastructure_version: v1.1.0
+dci_tenant_infrastructure_version: v1.1.0
 
 # 各コンポーネントのイメージバージョン
-tag_manager_version: 1.0.0
-tag_physical_version: 1.0.0
-tag_tenant_version: 1.0.0
+tag_manager_version: 1.1.0
+tag_physical_version: 1.1.0
+tag_tenant_version: 1.1.0
 
 # 再ビルドフラグ（資材更新時にtrue、不要時はfalse）
 resource_pool_manager_rebuild: false

@@ -1544,6 +1544,25 @@ $ kubectl get prometheus prometheus-kube-prometheus-prometheus -n prometheus -o 
 ===== マネージャ監視（ログ）
 本節では、GrafanaのLoki連携を使ってDCI管理クラスタのPodログおよびホストSyslogを確認する手順と、ログ収集間隔・保存期間の変更手順を説明します。
 
+[NOTE]
+.ログの確認・保存の方針
+====
+DHRCでは、ログの用途に応じて以下の使い分けを想定しています。
+
+* 短期間のログ確認 +
+Grafana GUIからLokiに溜まっているログを確認します（本節の手順）。 +
+ただし、ログ出力量の多いPodのログは、`kubectl logs` コマンドでは直近のログしか取得できず、Grafana GUIからダウンロードする場合も性能上、取得件数に上限があります。長期間分や大量のログを取得する場合は、下記のLogCLIを使用してください。
+* 定期的なログの保存 +
+LogCLIを使って定期的にLokiからログを取得し、DCI管理用クラスタの外部など別の場所に保存します。 +
+ログ出力量の多いPodのログを取得する場合は、LogCLIで取得件数を指定し、取得範囲（期間）をずらしながらコマンドを複数回実行して取得してください。 +
+Lokiに溜まるログのデフォルト保存期間は10日間（`retention_period: 240h`）であるため、10日より短い間隔（例: 毎日、毎週）で実施してください。保存期間を超えたログはLokiから削除され、取得できなくなります。
+
+保存期間（`retention_period`）の変更手順は、本節の「<<manager_monitoring_logs_change_storage_period,ログ保存期間を指定する場合>>」を参照してください。
+====
+
+[TIP]
+Lokiのログは、Grafana GUIのほかに、Loki公式のコマンドラインツール「LogCLI」を使って取得することもできます。LogQLのクエリ結果をテキストで取得できるため、ログの一括取得やスクリプトでの加工に便利です。接続先のLoki（loki-gateway）は環境変数 `LOKI_ADDR` 等で指定します。導入方法や使い方は https://grafana.com/docs/loki/latest/query/logcli/[LogCLI公式ドキュメント] を参照してください。
+
 * ログ参照手順
 . ブラウザでDCI管理用クラスタのGrafanaのGUIにアクセスする +
 <<sec_DCI管理用クラスタのGrafanaアクセス方法>> 参照
@@ -2195,6 +2214,9 @@ image::media/media/manager_grafana_physical_metrics_on_tenant_print_server_cpu_u
 ===== 物理インフラ監視（ログ）
 本節では、GrafanaのLokiを使ってDCI物理インフラ関連コンポーネントのログを参照する手順を、CDI管理ソフトウェアと物理NW機器に分けて説明します。
 
+[TIP]
+Lokiのログは、Grafana GUIのほかに、Loki公式のコマンドラインツール「LogCLI」を使って取得することもできます。LogQLのクエリ結果をテキストで取得できるため、ログの一括取得やスクリプトでの加工に便利です。接続先のLoki（loki-gateway）は環境変数 `LOKI_ADDR` 等で指定します。導入方法や使い方は https://grafana.com/docs/loki/latest/query/logcli/[LogCLI公式ドキュメント] を参照してください。
+
 ====== CDI管理ソフトウェア
 . ブラウザでDCI管理用クラスタのGrafanaのGUIにアクセスする +
 <<sec_DCI管理用クラスタのGrafanaアクセス方法>> 参照
@@ -2260,6 +2282,9 @@ https://grafana.com/docs/grafana/latest/alerting/alerting-rules/create-grafana-m
 
 ==== セキュリティ監視
 本節では、GrafanaのLokiを使ってKubernetes APIサーバのAuditログ等のセキュリティ監視情報を参照する手順を説明します。
+
+[TIP]
+Lokiのログは、Grafana GUIのほかに、Loki公式のコマンドラインツール「LogCLI」を使って取得することもできます。LogQLのクエリ結果をテキストで取得できるため、ログの一括取得やスクリプトでの加工に便利です。接続先のLoki（loki-gateway）は環境変数 `LOKI_ADDR` 等で指定します。導入方法や使い方は https://grafana.com/docs/loki/latest/query/logcli/[LogCLI公式ドキュメント] を参照してください。
 
 * セキュリティ監視情報参照手順
 . ブラウザでDCI管理用クラスタのGrafanaのGUIにアクセスする +
@@ -8849,8 +8874,7 @@ cluster-autoscaler-mgmt-kubeconfig-for-tenant-1   Opaque   1      31s
 ----
 $ cd ~/dci_manager/others/tenant-infrastructure-management/scripts
 $ echo $TAG_TENANT
-$ ./make-components-configuration.sh <テナントnamespace> <テナント名> <テナントのHarborのIPアドレス> <独自コンポーネントのバージョン ※先頭のvはなし(例: 0.3.5)> 
-※テナントのHarborのIPアドレスは、<テナントkube-vipのIPアドレス>になる。
+$ ./make-components-configuration.sh <テナントnamespace> <テナント名> <独自コンポーネントのバージョン ※先頭のvはなし(例: 0.3.5)> 
 ※独自コンポーネントのバージョンは、環境変数TAG_TENANTに設定されているバージョンになる。
 ----
 +
@@ -8860,7 +8884,7 @@ $ ./make-components-configuration.sh <テナントnamespace> <テナント名> <
 $ cd ~/dci_manager/others/tenant-infrastructure-management/scripts
 $ echo $TAG_TENANT
 1.0.0
-$ ./make-components-configuration.sh tenant-1 tenant-1 192.168.2.241 $TAG_TENANT
+$ ./make-components-configuration.sh tenant-1 tenant-1 $TAG_TENANT
 Templates rendered to /home/xxxxx/dci_manager/others/tenant-infrastructure-management/scripts/../deployments/tenant-1-components/
 ----
 +
@@ -11714,20 +11738,11 @@ temporal配備では、NFSサーバの使用ディスク容量が85%以下(15%�
 .実行手順
 [source,console]
 ----
-$ kubectl create secret generic helm-<namespace名>-repo-ca \
-  --from-file=ca.crt=<固定CAのcrtファイルのパス(※1)> \
-  -n <namespace名>
 $ kubectl label cluster <クラスタ名> -n <namespace名> monitoring=enabled
 ----
-※1 固定CAのcrtファイルは、配備中のテナントに対応したCAの証明書のファイルを使用すること
-
 .コマンド例 / 実行結果
 [source,console]
 ----
-$ kubectl create secret generic helm-tenant-1-repo-ca \
-  --from-file=ca.crt=/etc/pki/ca-trust/source/anchors/harbor-tenant-1-ca.crt \
-  -n tenant-1
-secret/helm-tenant-1-repo-ca created
 $ kubectl label cluster tenant-1 -n tenant-1 monitoring=enabled
 cluster.cluster.x-k8s.io/tenant-1 labeled
 ----
@@ -12571,6 +12586,7 @@ temporal-workflow-757648c8db-xlkhd           1/1     Running     0            21
 以下のPodが追加されていることを確認してください。なお、以下の全てのPodが以下の状態になるまでに2分程度の時間がかかります。
 +
 ** temporal-client-XXX：1レプリカ分配備され、STATUSが `Completed` になっていること
+*** STATUSが `Error` と出力され、最終的に `Completed` とならない場合は、 `dci_common/docs/manual/TroubleshootingManual/DCI-2.0_TroubleshootingManual.adoc` の「3.3.1.2」または「3.3.1.5」を実行してください
 ** temporal-gateway-XXX：3レプリカ分配備され、STATUSが `Running` になっていること
 ** temporal-workflow-XXX：3レプリカ分配備され、STATUSが `Running` になっていること
 
@@ -15040,13 +15056,27 @@ DCI運用者がテナント論理インフラに対して操作をする際に�
 .実行手順
 [source,console]
 ----
-$ velero  --kubeconfig=<対象テナントのkubeconfigファイルパス> schedule create <バックアップ名> --include-cluster-resources=true --default-volumes-to-fs-backup=true --schedule="<バックアップ取得周期"  --ttl <バックアップ保持期間>
+$ velero  --kubeconfig=<対象テナントのkubeconfigファイルパス> schedule create <バックアップ名> --include-cluster-resources=true --default-volumes-to-fs-backup=true --exclude-namespaces velero --schedule="<バックアップ取得周期>"  --ttl <バックアップ保持期間>
 ----
++
+[NOTE]
+====
+* `--exclude-namespaces velero` を必ず指定してください。指定しない場合、バックアップ対象にveleroネームスペース自身が含まれ、バックアップ処理を行うNode-agent Pod自体のバックアップに失敗して、バックアップが「PartiallyFailed」となることがあります。
+* `--schedule` には、`@every 24h` のような間隔指定のほか、cron形式（例: `"0 16 * * *"`）も指定できます。`@every 24h` のように間隔で指定した場合、コマンドを実行したタイミングを起点としてバックアップが取得されます（例: 13時に実行した場合は毎日13時）。バックアップ時の負荷を考慮し、夜間などの時間帯にバックアップを取得したい場合は、cron形式で時刻を指定してください。
+* cron形式の時刻は、Veleroが動作する環境のタイムゾーン（通常はUTC）で解釈されます。例えば `"0 16 * * *"` がUTCで解釈される場合、毎日16時（UTC）、JSTでは翌日1時に実行されます。設定後は `velero schedule get` の `SCHEDULE` と、取得されたバックアップの `CREATED` で実行時刻を確認してください。
+====
 +
 .コマンド例 / 実行結果
 [source,console]
 ----
-$ velero  --kubeconfig=/home/xxxxx/tenant-for-tenant-1.kubeconfig schedule create tenant-1-backup --include-cluster-resources=true --default-volumes-to-fs-backup=true --schedule="@every 24h"  --ttl 168h
+$ velero  --kubeconfig=/home/xxxxx/tenant-for-tenant-1.kubeconfig schedule create tenant-1-backup --include-cluster-resources=true --default-volumes-to-fs-backup=true --exclude-namespaces velero --schedule="@every 24h"  --ttl 168h
+Schedule "tenant-1-backup" created successfully.
+----
++
+.コマンド例（cron形式で毎日16:00（UTC）に実行する場合）
+[source,console]
+----
+$ velero  --kubeconfig=/home/xxxxx/tenant-for-tenant-1.kubeconfig schedule create tenant-1-backup --include-cluster-resources=true --default-volumes-to-fs-backup=true --exclude-namespaces velero --schedule="0 16 * * *"  --ttl 2160h
 Schedule "tenant-1-backup" created successfully.
 ----
 +
@@ -15062,6 +15092,13 @@ $ velero --kubeconfig=<対象テナントのkubeconfigファイルパス> schedu
 $ velero --kubeconfig=/home/xxxxx/tenant-for-tenant-1.kubeconfig schedule get
 NAME              STATUS    CREATED                         SCHEDULE     BACKUP TTL   LAST BACKUP   SELECTOR   PAUSED
 tenant-1-backup   Enabled   2026-06-17 13:45:43 +0900 JST   @every 24h     168h        n/a           <none>     false
+----
++
+.確認結果（cron形式で設定した場合の例）
+[source, console]
+----
+NAME              STATUS    CREATED                         SCHEDULE     BACKUP TTL   LAST BACKUP   SELECTOR   PAUSED
+tenant-1-backup   Enabled   2026-08-13 13:37:57 +0900 JST   0 16 * * *   2160h0m0s    5h ago        <none>     false
 ----
 
 
@@ -15096,7 +15133,7 @@ Phase:  Completed
 
 Namespaces:
   Included:  *
-  Excluded:  <none>
+  Excluded:  velero
 
 Resources:
   Included:        *
@@ -17139,6 +17176,9 @@ $ kubectl --kubeconfig=/home/xxxxx/tenant1.kubeconfig get prometheus prometheus-
 [[sec_manager_monitoring_logs_for_each_tenant]]
 ===== テナント論理インフラ監視（ログ）
 本節では、GrafanaのLoki連携を使って各テナント論理インフラのPodログおよびホストSyslogを確認する手順を説明します。
+
+[TIP]
+Lokiのログは、Grafana GUIのほかに、Loki公式のコマンドラインツール「LogCLI」を使って取得することもできます。LogQLのクエリ結果をテキストで取得できるため、ログの一括取得やスクリプトでの加工に便利です。接続先のLoki（loki-gateway）は環境変数 `LOKI_ADDR` 等で指定します。導入方法や使い方は https://grafana.com/docs/loki/latest/query/logcli/[LogCLI公式ドキュメント] を参照してください。
 
 * ログ参照手順
 . ブラウザでDCI管理用クラスタのGrafanaのGUIにアクセスする +
@@ -29144,6 +29184,9 @@ prometheus-prometheus-node-exporter-8ptsx                 1/1     Running   0   
 ===== テナント論理インフラ監視（ログ）
 本節では、テナント論理インフラのGrafanaのLoki連携を使ってPodログおよびホストSyslogを確認する手順を説明します。
 
+[TIP]
+Lokiのログは、Grafana GUIのほかに、Loki公式のコマンドラインツール「LogCLI」を使って取得することもできます。LogQLのクエリ結果をテキストで取得できるため、ログの一括取得やスクリプトでの加工に便利です。接続先のLoki（loki-gateway）は環境変数 `LOKI_ADDR` 等で指定します。導入方法や使い方は https://grafana.com/docs/loki/latest/query/logcli/[LogCLI公式ドキュメント] を参照してください。
+
 * ログ参照手順
 . ブラウザでテナント論理インフラのGrafanaのGUIにアクセスする +
 <<sec_テナント論理インフラのGrafanaアクセス方法>> 参照
@@ -29525,6 +29568,9 @@ Appendixの<<sec_harbor_operation_list>>をご参照ください。
 [[sec_tenant_monitoring_security]]
 ==== セキュリティ監視
 本節では、テナント論理インフラのGrafanaを使ってKubernetes APIサーバのAuditログ等のセキュリティ監視情報を参照する手順を説明します。
+
+[TIP]
+Lokiのログは、Grafana GUIのほかに、Loki公式のコマンドラインツール「LogCLI」を使って取得することもできます。LogQLのクエリ結果をテキストで取得できるため、ログの一括取得やスクリプトでの加工に便利です。接続先のLoki（loki-gateway）は環境変数 `LOKI_ADDR` 等で指定します。導入方法や使い方は https://grafana.com/docs/loki/latest/query/logcli/[LogCLI公式ドキュメント] を参照してください。
 
 * セキュリティ監視情報参照手順
 . ブラウザでテナント論理インフラのGrafanaのGUIにアクセスする +
