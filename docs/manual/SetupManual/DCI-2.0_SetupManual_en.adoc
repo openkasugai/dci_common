@@ -550,6 +550,49 @@ Success
 
 This completes "PG-CDI Initial Construction".
 
+==== Gate-1 : PG-CDI Infrastructure Construction Completion Check
+
+*Purpose*
+
+Verify that the PG-CDI initial construction has been completed and that the basic settings required for use from DHRC have been applied correctly.
+
+*Check Items*
+
+[cols="2,3,3",options="header"]
+|===
+|Check Item
+|Check Method
+|Check Result (Example)
+
+|Login to CDI is possible
+|cdictl -u $URL auth login
+|
+----
+Login successful.
+----
+
+|The dhrcsystem account has been created
+|cdictl auth user list
+|
+----
+[{'username': 'cdiadmin'}, {'username': 'dhrcsystem'}]
+----
+
+|CDI commands work correctly
+|cdictl resource list
+|
+----
+Success
+----
+|===
+
+*Criteria*
+
+Proceed to the next step only if all items are normal.
+
+If any abnormality is found, return to the procedure in 3.1.1 PG-CDI Initial Construction and investigate the cause.
+
+
 === Server Configuration
 
 This section describes the procedure for performing basic server configuration for each server that constitutes DCI. +
@@ -1111,7 +1154,7 @@ virt-viewer.x86_64                                11.0-1.el9                    
 .Execution Steps
 [source,console]
 ----
-$ sudo snap install lxd
+$ sudo snap install lxd --channel=5.21/stable
 ----
 
 .Execution Result
@@ -1843,6 +1886,55 @@ If reinstalling, re-execute from section 3.2.2.3.
 ----
 $ sudo snap remove maas maas-test-db
 ----
+
+==== Gate-2 : MAAS Construction Completion Check
+
+*Purpose*
+
+Verify that the MAAS server has been constructed correctly and is available as the OS deployment infrastructure.
+
+*Check Items*
+
+[cols="2,3,3",options="header"]
+|===
+|Check Item
+|Check Method
+|Check Result (Example)
+
+|Login to the MAAS GUI is possible
+|Access the MAAS GUI with a web browser
+|
+----
+The Dashboard is displayed
+----
+
+|The MAAS API responds
+|curl http://localhost:5240/MAAS/api/2.0/version/
+|
+----
+{"version":"3.6.4"}
+----
+
+|DHCP settings are enabled
+|MAAS GUI → Check Subnet
+|
+----
+MAAS-provided
+----
+
+|The RHEL image has been registered
+|MAAS GUI → Check Images
+|
+----
+RHEL 9.6 Custom
+----
+|===
+
+*Criteria*
+
+Proceed to the next step only if all items are normal.
+
+If any abnormality is found, return to 3.2.2 MAAS Server Construction and investigate the cause.
 
 === DCI Management Cluster Construction
 
@@ -3328,6 +3420,55 @@ d1-f01-k8s-worker02   Ready    <none>          54d   v1.36.3
 (Verify that the STATUS of all nodes is Ready)
 ----
 --
+
+==== Gate-3 : Kubernetes Infrastructure Construction Completion Check
+
+*Purpose*
+
+Verify that the Kubernetes infrastructure of the DCI Management Cluster has been constructed correctly.
+
+*Check Items*
+
+[cols="2,3,3",options="header"]
+|===
+|Check Item
+|Check Method
+|Check Result (Example)
+
+|All Nodes are Ready
+|kubectl get nodes
+|
+----
+STATUS is Ready for all nodes
+----
+
+|The Control Plane VIP is reachable
+|ping <MGR-IPAddr-VIP>
+|
+----
+64 bytes from <MGR-IPAddr-VIP>
+----
+
+|Calico is running correctly
+|kubectl get pods -n kube-system
+|
+----
+calico-node Running
+----
+
+|CoreDNS is running correctly
+|kubectl get pods -n kube-system
+|
+----
+coredns Running
+----
+|===
+
+*Criteria*
+
+Proceed to the next step only if all items are normal.
+
+If any abnormality is found, return to 3.3 DCI Management Cluster Construction and investigate the cause.
 
 === Pre-Setup for DCI Manager and DCI Physical Infrastructure Deployment
 
@@ -5000,6 +5141,133 @@ System clock synchronized: yes
 ----
 --
 
+==== Gate-4 : Management Cluster Common OS Configuration Completion Check
+
+*Purpose*
+
+Verify that the common OS configuration on the management cluster has been applied correctly.
+
+*Check Items*
+
+[cols="2,3,3",options="header"]
+|===
+|Check Item
+|Check Method
+|Check Result (Example)
+
+|firewalld settings have been applied
+|firewall-cmd --get-active-zones
+|
+----
+k8s-node
+k8s-pod
+----
+
+|Permitted SSH traffic can pass
+|Connect from the DCI operator terminal to TCP/22 on each node (step 1 below)
+|Connected to <destination IP>:22. (exit code 0)
+
+|Permitted Kubernetes API traffic can pass
+|Connect from a management node to TCP/6443 on another control plane (step 1 below)
+|Connected to <destination IP>:6443. (exit code 0)
+
+|Permitted kubelet API traffic can pass
+|Connect from a management node to TCP/10250 on another node (step 1 below)
+|Connected to <destination IP>:10250. (exit code 0)
+
+|Traffic that is not permitted is blocked
+|Connect via SSH from a terminal/node other than the DCI operator terminal to TCP/22 on each node (step 2 below)
+|The TCP connection fails. Also verify successful connectivity from a permitted source and packet arrival at the destination.
+
+|Each node can communicate with the others
+|ping <destination IP>
+|
+----
+0% packet loss
+----
+
+|NTP is synchronized
+|timedatectl
+|
+----
+System clock synchronized: yes
+----
+|===
+
+*Verifying firewalld Traffic Control*
+
+Perform the following checks based on `MANAGER_CIDR` (manager CIDR) and `DCI_OPERATOR_CIDR` (DCI operator terminal CIDR) configured in 3.4.1.
+Use each node's IPv4 address on the manager network as the destination, rather than a VIP, Service IP, or NodePort.
+Do not connect to the source node itself. Test all control planes and all k8s nodes as destinations.
+
+Use a Linux terminal or management node with `ncat` available as the source. If it is not installed, install it with `sudo dnf install nmap-ncat` on RHEL.
+Replace `<destination IP>`, `<control plane IP>`, and `<unpermitted terminal/node IP>` below with the values for your environment.
+The source IP of the DCI operator terminal must belong to `DCI_OPERATOR_CIDR`.
+The source IP of the terminal/node used for the unpermitted traffic check must belong to neither `DCI_OPERATOR_CIDR` nor `MANAGER_CIDR`.
+If the connection passes through NAT or a bastion host, use a path on which the source IP observed at the destination satisfies these conditions.
+
+. Verify that TCP connections succeed for the following three types of permitted traffic.
++
+--
+.Verification Procedure (from the DCI operator terminal to all control planes and all k8s nodes)
+[source,console]
+----
+$ ncat -4 -vz -w 5 <destination IP> 22
+$ echo $?
+----
+
+.Verification Procedure (from a management node in MANAGER_CIDR to all other control planes)
+[source,console]
+----
+$ ncat -4 -vz -w 5 <control plane IP> 6443
+$ echo $?
+----
+
+.Verification Procedure (from a management node in MANAGER_CIDR to all other control planes and k8s nodes)
+[source,console]
+----
+$ ncat -4 -vz -w 5 <destination IP> 10250
+$ echo $?
+----
+
+For each connection, verify that `Connected to <destination IP>:<port number>.` is displayed and that the immediately following `echo $?` returns `0`.
+If a connection fails, run `sudo ss -lntp` on the destination to verify that the target port is listening on the manager network IP or all IPv4 addresses, then investigate the source IP, route, and firewalld configuration.
+--
+
+. As a check of traffic that is not permitted, verify that a terminal/node other than the DCI operator terminal cannot connect via SSH (TCP/22) to any control plane or k8s node.
++
+--
+Use a terminal/node that belongs to neither `DCI_OPERATOR_CIDR` nor `MANAGER_CIDR` as the source.
+Use the same destinations for which the connection from the DCI operator terminal to TCP/22 succeeded in step 1.
+Start the following packet capture on the destination before running the connection check on the unpermitted terminal/node.
+If `tcpdump` is not installed, install it with `sudo dnf install tcpdump` on RHEL.
+
+.Verification Procedure (on the destination node)
+[source,console]
+----
+$ sudo tcpdump -ni any 'src host <unpermitted terminal/node IP> and tcp dst port 22'
+----
+
+.Verification Procedure (on the unpermitted terminal/node)
+[source,console]
+----
+$ ncat -4 -vz -w 5 <destination IP> 22
+$ echo $?
+----
+
+Verify that `Connected to` is not displayed, that the TCP connection fails due to a timeout or rejection, and that the immediately following `echo $?` returns a value other than `0`.
+Also verify that the capture at the destination shows TCP SYN packets (`Flags [S]`) from the terminal/node and that the source IP satisfies the CIDR conditions described above. Stop the capture with `Ctrl+C` after the check.
+
+If the connection succeeds, the permitted scope may be too broad. Investigate the applied zone, allow rules, and policies.
+Even if the connection fails, do not conclude that firewalld has successfully blocked it unless the connection to the same destination succeeded in step 1 and SYN packets arrived at the destination. Investigate the service's listening state, ACLs on intermediate network devices, and routing, then repeat the check.
+--
+
+*Criteria*
+
+Proceed to the next step only if all items are normal.
+
+If any abnormality is found, return to 3.4 Pre-Setup for DCI Manager and DCI Physical Infrastructure Deployment and investigate the cause.
+
 === DCI Manager Deployment
 
 This section describes the procedure to deploy DCI Manager-related components that manage the entire DCI.
@@ -5019,10 +5287,10 @@ image::media/media/flow5_en.png[width=432]
 ※ If the wrong TAG version is specified, delete it from ~/.bashrc and execute again.
 [source,console]
 ----
-$ echo "export TAG_MANAGER=1.0.0" >> ~/.bashrc (echo "export TAG_MANAGER=<Tag_Manager>" >> ~/.bashrc)
-$ echo "export TAG_PHYSICAL=1.0.0" >> ~/.bashrc (echo "export TAG_PHYSICAL=<Tag_Physical>" >> ~/.bashrc)
-$ echo "export TAG_TENANT=1.0.0" >> ~/.bashrc (echo "export TAG_TENANT=<Tag_Tenant>" >> ~/.bashrc)
-$ echo "export TAG_COMMON=1.0.0" >> ~/.bashrc (echo "export TAG_COMMON=<Tag_Common>" >> ~/.bashrc)
+$ echo "export TAG_MANAGER=1.1.0" >> ~/.bashrc (echo "export TAG_MANAGER=<Tag_Manager>" >> ~/.bashrc)
+$ echo "export TAG_PHYSICAL=1.1.0" >> ~/.bashrc (echo "export TAG_PHYSICAL=<Tag_Physical>" >> ~/.bashrc)
+$ echo "export TAG_TENANT=1.1.0" >> ~/.bashrc (echo "export TAG_TENANT=<Tag_Tenant>" >> ~/.bashrc)
+$ echo "export TAG_COMMON=1.1.0" >> ~/.bashrc (echo "export TAG_COMMON=<Tag_Common>" >> ~/.bashrc)
 $ source ~/.bashrc
 ----
 
@@ -5041,10 +5309,10 @@ $ env | grep TAG
 .Verification Result
 [source,console]
 ----
-TAG_TENANT=1.0.0
-TAG_MANAGER=1.0.0
-TAG_PHYSICAL=1.0.0
-TAG_COMMON=1.0.0
+TAG_TENANT=1.1.0
+TAG_MANAGER=1.1.0
+TAG_PHYSICAL=1.1.0
+TAG_COMMON=1.1.0
 ----
 --
 
@@ -7314,36 +7582,12 @@ $ sudo buildah bud -t $HARBOR_MNG:30003/dci_tenant_infrastructure/temporal-clien
 $ sudo buildah push $HARBOR_MNG:30003/dci_tenant_infrastructure/temporal-workflow:${TAG_TENANT}
 $ sudo buildah push $HARBOR_MNG:30003/dci_tenant_infrastructure/temporal-gateway:${TAG_TENANT}
 $ sudo buildah push $HARBOR_MNG:30003/dci_tenant_infrastructure/temporal-client:${TAG_TENANT}
-$ helm pull temporal --repo https://go.temporal.io/helm-charts/ --version 0.73.1 --untar
-($ helm pull temporal --repo https://go.temporal.io/helm-charts/ --version <Temporal Version> --untar)
-$ cd temporal/
-$ patch -p1 < ../temporal-chart.patch
-$ cd ..
-$ helm package ./temporal
-$ helm push temporal-0.73.1.tgz oci://$HARBOR_MNG:30003/dci_tenant_infrastructure/
-($ helm push temporal-<Temporal Version>.tgz oci://$HARBOR_MNG:30003/dci_tenant_infrastructure/)
 ----
 
 .Execution Result
 [source,console]
 ----
 (Three types of container images — temporal-workflow, temporal-gateway, and temporal-client — are built from the Temporal-related source code in app-monitor-dci with the ${TAG_TENANT} tag and registered to the dci_tenant_infrastructure project in the Harbor registry)
-(The official Temporal Helm chart is obtained, a Helm chart package customized for DCI by applying temporal-chart.patch is generated, and registered to the OCI Helm Chart repository in the Harbor registry)
-----
-
-.Verification Steps
-[source,console]
-----
-$ curl -s -u '**username**:**password**'  https://$HARBOR_MNG:30003/api/v2.0/projects/dci_tenant_infrastructure/repositories/temporal/artifacts | jq '.[] | .type as $type | .tags[]? | {type: $type, tag: .name}'
-----
-
-.Verification Result
-[source,console]
-----
-{
-  "type": "CHART",
-  "tag": "0.73.1"
-}
 ----
 --
 
@@ -8744,6 +8988,60 @@ node-problem-detector   npd             1               2026-05-07 17:02:45.3606
 ----
 --
 
+==== Gate-5 : Monitoring and Logging Infrastructure Completion Check
+
+*Purpose*
+
+Verify that the monitoring, metrics, and logging infrastructure is available and working correctly.
+
+*Check Items*
+
+[cols="2,3,3",options="header"]
+|===
+|Check Item
+|Check Method
+|Check Result (Example)
+
+|Grafana is accessible
+|Access the Grafana GUI with a browser
+|
+----
+The login screen is displayed
+----
+
+|Logs can be retrieved
+|Grafana Explore → Loki
+|
+----
+Logs are displayed
+----
+
+|Metrics can be retrieved
+|Grafana Dashboard
+|
+----
+CPU/Memory metrics are displayed
+----
+|===
+
+*About Viewing and Retaining Logs*
+
+DHRC assumes that the following methods are used for handling logs after construction.
+
+* Viewing logs for a short period +
+View the logs accumulated in Loki from the Grafana GUI (the check in the table above corresponds to this operation). +
+However, for Pods that produce a large volume of logs, kubectl logs can only retrieve recent logs, and the number of logs that can be downloaded from the Grafana GUI is limited due to performance constraints. To retrieve logs for a long period or in large volumes, use LogCLI as described below.
+* Retaining logs periodically +
+Periodically retrieve logs from Loki using LogCLI and save them to another location, such as outside the DCI Management Cluster. +
+To retrieve logs of Pods that produce a large volume of logs, specify the maximum number of entries to retrieve in LogCLI and run the command multiple times while shifting the retrieval range (time period).
+The default retention period of the logs accumulated in Loki is 10 days (`retention_period: 240h`), so this is assumed to be performed at an interval shorter than 10 days.
+
+*Criteria*
+
+Proceed to the next step only if all items are normal.
+
+If any abnormality is found, return to 3.5.12 Monitoring Process (kube-prometheus-stack/loki/vector) Deployment and investigate the cause.
+
 ==== CloudNativePG Installation `@control plane`
 
 . Register the CloudNativePG repository.
@@ -9063,6 +9361,50 @@ database-cluster-2   1/1     Running   0               1d
 database-cluster-3   1/1     Running   0               1d
 ----
 --
+
+==== Gate-6 : Common Infrastructure Services Completion Check
+
+*Purpose*
+
+Verify that the common infrastructure services used by DCI Manager are available and working correctly.
+
+*Check Items*
+
+[cols="2,3,3",options="header"]
+|===
+|Check Item
+|Check Method
+|Check Result (Example)
+
+|The Harbor GUI is accessible
+|Connect to Harbor with a browser
+|
+----
+The Harbor Dashboard is displayed
+----
+
+|Harbor-related Pods are running correctly
+|kubectl get pods -n harbor
+|
+----
+All Pods Running
+----
+
+|PostgreSQL is running correctly
+|kubectl get pods -n database
+|
+----
+database-cluster-1 Running
+database-cluster-2 Running
+database-cluster-3 Running
+----
+|===
+
+*Criteria*
+
+Proceed to the next step only if all items are normal.
+
+If any abnormality is found, return to the procedures in 3.5.13 to 3.5.14 and investigate the cause.
 
 ==== CA/Issuer Creation for Physical Infrastructure gRPC mTLS `@control plane`
 
@@ -9434,6 +9776,65 @@ None (verification is performed while editing the file, so a separate verificati
 ----
 --
 
+. (Optional) Enable the single VM host option (`--single-vm-host-mode`).
++
+※ This option is intended for small-scale verification environments. When enabled, three control plane VMs of the same cluster and worker VMs can be placed on a single VM host.
++
+※ The default is disabled (`false`). When disabled, for redundancy, at most one control plane VM of the same cluster can be placed on a VM host, and VM hosts for control plane VMs and for worker VMs are created separately.
++
+※ When enabled, control plane redundancy is not guaranteed. Do not enable this option in production environments.
++
+※ To enable this option, the following prerequisites must be met.
++
+※ (1) The COTS server to be used as the VM host must be registered in the t_cots_server_pool table of the configuration management DB with the control plane role (server_role) and the deployment type for VM hosts (deployment_type).
++
+※ (2) The CPU, memory, and storage of the VM host must be sufficient for the total of three control plane VMs and the worker VMs.
++
+※ If you do not use this option, skip this step.
++
+--
+.Execution Steps
+[source,console]
+----
+$ vi dist/chart/values.yaml
+----
+
+※ Add `--single-vm-host-mode=true` to controllerManager.container.args.
+
+[source,bash]
+----
+controllerManager:
+  container:
+    args:
+      - "--leader-elect"
+      - "--metrics-bind-address=:8443"
+      - "--health-probe-bind-address=:8081"
+      - "--config-name=resource-pool-manager-config"
+      - "--config-namespace=resource-pool-manager-system"
+      - "--ttl-seconds-after-completed=3600"
+      - "--single-vm-host-mode=true"
+----
+Before saving, check that the content is correct.
+
+.Execution Result
+[source,console]
+----
+None in particular
+----
+
+.Verification Steps
+[source,console]
+----
+None (verification is performed while editing the file, so a separate verification is omitted)
+----
+
+.Verification Result
+[source,console]
+----
+None (verification is performed while editing the file, so a separate verification is omitted)
+----
+--
+
 . Install resource-pool-manager using helm.
 +
 --
@@ -9479,6 +9880,54 @@ $ helm list -n resource-pool-manager-system
 ----
 NAME                    NAMESPACE                       REVISION        UPDATED                                 STATUS          CHART                             APP VERSION
 resource-pool-manager   resource-pool-manager-system    1               2026-05-07 17:14:20.963576749 +0900 JST deployed        resource-pool-manager-v0.4.3      v0.4.3
+----
+--
+
+. (Optional) Switch the single VM host option (`--single-vm-host-mode`) on or off after deployment.
++
+※ This option can be enabled or disabled even after resource-pool-manager has been deployed. Edit controllerManager.container.args in dist/chart/values.yaml and run helm upgrade; the resource-pool-manager Pod is restarted and the new setting takes effect.
++
+※ To enable the option, add `--single-vm-host-mode=true`. To disable it, delete the `--single-vm-host-mode=true` line (or change it to `--single-vm-host-mode=false`).
++
+※ The new setting applies to VM placement decisions made after the switch. VMs and VM hosts that are already deployed are not moved or recreated.
++
+※ If you do not switch the setting, skip this step.
++
+--
+.Execution Steps
+[source,console]
+----
+$ cd ~/dci_manager/resource-pool-manager/
+$ vi dist/chart/values.yaml
+※ Add or delete `--single-vm-host-mode` in controllerManager.container.args.
+$ CHART_VERSION=$(yq -r .version ./dist/chart/Chart.yaml)
+$ helm upgrade --install resource-pool-manager oci://$HARBOR_MNG:30003/dci_manager/resource-pool-manager -n resource-pool-manager-system --create-namespace -f ./dist/chart/values.yaml --set controllerManager.container.image.repository=$HARBOR_MNG:30003/dci_manager/resource-pool-manager --set controllerManager.container.image.tag=${TAG_MANAGER} --set alertReceiver.container.image.repository=$HARBOR_MNG:30003/dci_manager/rpm-alert-receiver --set alertReceiver.container.image.tag=${TAG_MANAGER} --version ${CHART_VERSION}
+----
+
+.Execution Result
+[source,console]
+----
+Release "resource-pool-manager" has been upgraded. Happy Helming!
+(omitted below)
+----
+
+.Verification Steps
+[source,console]
+----
+$ kubectl get deployment resource-pool-manager-controller-manager -n resource-pool-manager-system -o jsonpath='{.spec.template.spec.containers[0].args}{"\n"}'
+$ kubectl logs -n resource-pool-manager-system deployment/resource-pool-manager-controller-manager | grep "single VM host mode"
+----
+
+.Verification Result
+[source,console]
+----
+(When enabled)
+args contains "--single-vm-host-mode=true".
+The log contains "WARNING: single VM host mode is enabled; control plane redundancy is not guaranteed".
+
+(When disabled)
+args does not contain "--single-vm-host-mode=true".
+The above WARNING is not output in the log.
 ----
 --
 
@@ -11329,6 +11778,42 @@ $ sudo systemctl status rsyslog
              mq28642 /usr/sbin/rsyslogd -n
 ----
 --
+
+==== Gate-7 : DCI Manager Functionality Completion Check
+
+*Purpose*
+
+Verify that the main functions of DCI Manager are available and working correctly.
+
+*Check Items*
+
+[cols="2,3,3",options="header"]
+|===
+|Check Item
+|Check Method
+|Check Result (Example)
+
+|DB-API is reachable via the Gateway
+|curl -k -s --resolve db-api.local:8443:<LB-Service-VIP> https://db-api.local:8443/t_cots_server_pool
+|
+----
+[]
+or JSON-formatted data
+----
+
+|DB-API responds normally
+|Check the result of the curl above
+|
+----
+HTTP 200 OK
+----
+|===
+
+*Criteria*
+
+Proceed to the next step only if all items are normal.
+
+If any abnormality is found, return to the procedures in 3.5.15 to 3.5.20 and investigate the cause.
 
 === DCI Physical Infrastructure Deployment `@control plane`
 
@@ -14314,19 +14799,19 @@ Line I/F: +
 
 |DCI Manager tag version
 |<Tag_Manager>
-|1.0.0
+|1.1.0
 
 |DCI Physical Infrastructure tag version
 |<Tag_Physical>
-|1.0.0
+|1.1.0
 
 |DCI Tenant Logical Infrastructure tag version
 |<Tag_Tenant>
-|1.0.0
+|1.1.0
 
 |DCI Common tag version
 |<Tag_Common>
-|1.0.0
+|1.1.0
 
 |Kyverno version
 |<Kyverno Version>

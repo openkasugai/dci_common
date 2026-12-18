@@ -1541,6 +1541,25 @@ $ kubectl get prometheus prometheus-kube-prometheus-prometheus -n prometheus -o 
 ===== Manager Monitoring (Logs)
 This section describes how to use Grafana integration with Loki to view Pod logs and host syslog for the DCI Management Cluster, and how to change the log collection interval and retention period.
 
+[NOTE]
+.Policy for Viewing and Retaining Logs
+====
+DHRC assumes that the following methods are used depending on the purpose of the logs.
+
+* Viewing logs for a short period +
+View the logs accumulated in Loki from the Grafana GUI (the procedure in this section). +
+However, for Pods that produce a large volume of logs, kubectl logs can only retrieve recent logs, and the number of logs that can be downloaded from the Grafana GUI is limited due to performance constraints. To retrieve logs for a long period or in large volumes, use LogCLI as described below.
+* Retaining logs periodically +
+Periodically retrieve logs from Loki using LogCLI and save them to another location, such as outside the DCI Management Cluster. +
+To retrieve logs of Pods that produce a large volume of logs, specify the maximum number of entries to retrieve in LogCLI and run the command multiple times while shifting the retrieval range (time period).
+The default retention period of the logs accumulated in Loki is 10 days (`retention_period: 240h`), so perform this at an interval shorter than 10 days (for example, daily or weekly). Logs older than the retention period are deleted from Loki and can no longer be retrieved.
+
+For the procedure to change the retention period (`retention_period`), see "<<manager_monitoring_logs_change_storage_period,Specifying the log retention period>>" in this section.
+====
+
+[TIP]
+In addition to the Grafana GUI, Loki logs can also be retrieved using "LogCLI", the official Loki command-line tool. Because LogCLI returns LogQL query results as text, it is convenient for bulk log retrieval and processing in scripts. Specify the target Loki (loki-gateway) with the `LOKI_ADDR` environment variable or similar options. For installation and usage, see the https://grafana.com/docs/loki/latest/query/logcli/[LogCLI official documentation].
+
 * Procedure for viewing logs
 . Access the DCI Management Cluster Grafana GUI in a browser +
 See <<sec_dci_management_cluster_grafana_access_method>>.
@@ -2192,6 +2211,9 @@ image::media/media/manager_grafana_physical_metrics_on_tenant_print_server_cpu_u
 ===== Physical Infrastructure Monitoring (Logs)
 This section describes the procedures for viewing logs of DCI Physical Infrastructure-related components using Grafana Loki, divided into CDI management software and Physical Network devices.
 
+[TIP]
+In addition to the Grafana GUI, Loki logs can also be retrieved using "LogCLI", the official Loki command-line tool. Because LogCLI returns LogQL query results as text, it is convenient for bulk log retrieval and processing in scripts. Specify the target Loki (loki-gateway) with the `LOKI_ADDR` environment variable or similar options. For installation and usage, see the https://grafana.com/docs/loki/latest/query/logcli/[LogCLI official documentation].
+
 ====== CDI Management Software
 . Access the Grafana GUI of the DCI Management Cluster in a browser. +
 <<sec_dci_management_cluster_grafana_access_method>>
@@ -2257,6 +2279,9 @@ https://grafana.com/docs/grafana/latest/alerting/alerting-rules/create-grafana-m
 
 ==== Security Monitoring
 This section describes the procedure for viewing security monitoring information, such as Kubernetes API server audit logs, using Grafana Loki.
+
+[TIP]
+In addition to the Grafana GUI, Loki logs can also be retrieved using "LogCLI", the official Loki command-line tool. Because LogCLI returns LogQL query results as text, it is convenient for bulk log retrieval and processing in scripts. Specify the target Loki (loki-gateway) with the `LOKI_ADDR` environment variable or similar options. For installation and usage, see the https://grafana.com/docs/loki/latest/query/logcli/[LogCLI official documentation].
 
 * Procedure for viewing security monitoring information
 . Access the Grafana GUI of the DCI Management Cluster in a browser. +
@@ -8846,8 +8871,7 @@ If it was downloaded to another location, replace the path as appropriate.
 ----
 $ cd ~/dci_manager/others/tenant-infrastructure-management/scripts
 $ echo $TAG_TENANT
-$ ./make-components-configuration.sh <tenant namespace> <tenant name> <tenant Harbor IP address> <proprietary component version ※ omit the leading v (example: 0.3.5)> 
-※ The tenant Harbor IP address is the <tenant kube-vip IP address>.
+$ ./make-components-configuration.sh <tenant namespace> <tenant name> <proprietary component version ※ omit the leading v (example: 0.3.5)> 
 ※ The proprietary component version is the version set in the TAG_TENANT environment variable.
 ----
 +
@@ -8857,7 +8881,7 @@ $ ./make-components-configuration.sh <tenant namespace> <tenant name> <tenant Ha
 $ cd ~/dci_manager/others/tenant-infrastructure-management/scripts
 $ echo $TAG_TENANT
 1.0.0
-$ ./make-components-configuration.sh tenant-1 tenant-1 192.168.2.241 $TAG_TENANT
+$ ./make-components-configuration.sh tenant-1 tenant-1 $TAG_TENANT
 Templates rendered to /home/xxxxx/dci_manager/others/tenant-infrastructure-management/scripts/../deployments/tenant-1-components/
 ----
 +
@@ -11711,20 +11735,11 @@ For temporal deployment, NFS Server disk usage must be 85% or less (at least 15%
 .Execution Steps
 [source,console]
 ----
-$ kubectl create secret generic helm-<namespace name>-repo-ca \
-  --from-file=ca.crt=<path to the fixed CA CRT file (※1)> \
-  -n <namespace name>
 $ kubectl label cluster <cluster name> -n <namespace name> monitoring=enabled
 ----
-※1 Use the CA certificate file corresponding to the Tenant being deployed as the fixed CA CRT file.
-
 .Command Example / Execution Result
 [source,console]
 ----
-$ kubectl create secret generic helm-tenant-1-repo-ca \
-  --from-file=ca.crt=/etc/pki/ca-trust/source/anchors/harbor-tenant-1-ca.crt \
-  -n tenant-1
-secret/helm-tenant-1-repo-ca created
 $ kubectl label cluster tenant-1 -n tenant-1 monitoring=enabled
 cluster.cluster.x-k8s.io/tenant-1 labeled
 ----
@@ -12568,6 +12583,7 @@ temporal-workflow-757648c8db-xlkhd           1/1     Running     0            21
 Verify that the following Pods have been added. It takes approximately two minutes for all the following Pods to reach the states shown below.
 +
 ** temporal-client-XXX: One replica is deployed, and STATUS is `Completed`
+*** If `Error` is displayed for STATUS and the status does not eventually change to `Completed` , follow the instructions in “3.3.1.2” or “3.3.1.5” in `dci_common/docs/manual/TroubleshootingManual/DCI-2.0_TroubleshootingManual.adoc` .
 ** temporal-gateway-XXX: Three replicas are deployed, and STATUS is `Running`
 ** temporal-workflow-XXX: Three replicas are deployed, and STATUS is `Running`
 
@@ -15037,13 +15053,27 @@ The DCI Operator requires the kubeconfig for the target DCI Tenant Logical Infra
 .Execution Steps
 [source,console]
 ----
-$ velero  --kubeconfig=<kubeconfig file path for the target tenant> schedule create <backup name> --include-cluster-resources=true --default-volumes-to-fs-backup=true --schedule="<backup interval"  --ttl <backup retention period>
+$ velero  --kubeconfig=<kubeconfig file path for the target tenant> schedule create <backup name> --include-cluster-resources=true --default-volumes-to-fs-backup=true --exclude-namespaces velero --schedule="<backup interval>"  --ttl <backup retention period>
 ----
++
+[NOTE]
+====
+* Always specify `--exclude-namespaces velero`. If it is omitted, the velero namespace itself is included in the backup targets, the backup of the Node-agent Pod that performs the backup process fails, and the backup may end with the status "PartiallyFailed".
+* `--schedule` accepts either an interval such as `@every 24h` or a cron expression (for example, `"0 16 * * *"`). When an interval such as `@every 24h` is specified, backups are taken starting from the time the command is executed (for example, if executed at 13:00, backups are taken daily at 13:00). To take backups during off-peak hours such as at night in consideration of the backup load, specify the time with a cron expression.
+* The time in a cron expression is interpreted in the time zone of the environment where Velero runs (normally UTC). For example, if `"0 16 * * *"` is interpreted in UTC, the backup runs daily at 16:00 UTC (01:00 the next day in JST). After configuring, check the execution time with `SCHEDULE` in `velero schedule get` and `CREATED` of the taken backup.
+====
 +
 .Command Example / Execution Result
 [source,console]
 ----
-$ velero  --kubeconfig=/home/xxxxx/tenant-for-tenant-1.kubeconfig schedule create tenant-1-backup --include-cluster-resources=true --default-volumes-to-fs-backup=true --schedule="@every 24h"  --ttl 168h
+$ velero  --kubeconfig=/home/xxxxx/tenant-for-tenant-1.kubeconfig schedule create tenant-1-backup --include-cluster-resources=true --default-volumes-to-fs-backup=true --exclude-namespaces velero --schedule="@every 24h"  --ttl 168h
+Schedule "tenant-1-backup" created successfully.
+----
++
+.Command Example (executing daily at 16:00 UTC using a cron expression)
+[source,console]
+----
+$ velero  --kubeconfig=/home/xxxxx/tenant-for-tenant-1.kubeconfig schedule create tenant-1-backup --include-cluster-resources=true --default-volumes-to-fs-backup=true --exclude-namespaces velero --schedule="0 16 * * *"  --ttl 2160h
 Schedule "tenant-1-backup" created successfully.
 ----
 +
@@ -15059,6 +15089,13 @@ $ velero --kubeconfig=<kubeconfig file path for the target tenant> schedule get
 $ velero --kubeconfig=/home/xxxxx/tenant-for-tenant-1.kubeconfig schedule get
 NAME              STATUS    CREATED                         SCHEDULE     BACKUP TTL   LAST BACKUP   SELECTOR   PAUSED
 tenant-1-backup   Enabled   2026-06-17 13:45:43 +0900 JST   @every 24h     168h        n/a           <none>     false
+----
++
+.Verification Result (example when configured with a cron expression)
+[source, console]
+----
+NAME              STATUS    CREATED                         SCHEDULE     BACKUP TTL   LAST BACKUP   SELECTOR   PAUSED
+tenant-1-backup   Enabled   2026-08-13 13:37:57 +0900 JST   0 16 * * *   2160h0m0s    5h ago        <none>     false
 ----
 
 
@@ -15093,7 +15130,7 @@ Phase:  Completed
 
 Namespaces:
   Included:  *
-  Excluded:  <none>
+  Excluded:  velero
 
 Resources:
   Included:        *
@@ -17136,6 +17173,9 @@ $ kubectl --kubeconfig=/home/xxxxx/tenant1.kubeconfig get prometheus prometheus-
 [[sec_manager_monitoring_logs_for_each_tenant]]
 ===== DCI Tenant Logical Infrastructure Monitoring (Logs)
 This section describes the procedure for checking Pod logs and host syslogs for each DCI Tenant Logical Infrastructure by using Grafana integration with Loki.
+
+[TIP]
+In addition to the Grafana GUI, Loki logs can also be retrieved using "LogCLI", the official Loki command-line tool. Because LogCLI returns LogQL query results as text, it is convenient for bulk log retrieval and processing in scripts. Specify the target Loki (loki-gateway) with the `LOKI_ADDR` environment variable or similar options. For installation and usage, see the https://grafana.com/docs/loki/latest/query/logcli/[LogCLI official documentation].
 
 * Log Viewing Procedure
 . Access the Grafana GUI of the DCI Management Cluster in a browser. +
@@ -28942,6 +28982,10 @@ $ kubectl get prometheus prometheus-kube-prometheus-prometheus -n prometheus -o 
 [[sec_tenant_monitoring_logs]]
 ===== Tenant Logical Infrastructure Monitoring (Logs)
 This section describes how to use the Grafana integration with Loki in the Tenant Logical Infrastructure to check Pod logs and host syslogs.
+
+[TIP]
+In addition to the Grafana GUI, Loki logs can also be retrieved using "LogCLI", the official Loki command-line tool. Because LogCLI returns LogQL query results as text, it is convenient for bulk log retrieval and processing in scripts. Specify the target Loki (loki-gateway) with the `LOKI_ADDR` environment variable or similar options. For installation and usage, see the https://grafana.com/docs/loki/latest/query/logcli/[LogCLI official documentation].
+
 * Log Reference Steps
 . Access the Grafana GUI of the Tenant Logical Infrastructure in a browser +
 See <<sec_tenant_logical_infrastructure_grafana_access_method>>
@@ -29308,6 +29352,9 @@ Refer to <<sec_harbor_operation_list>> in the Appendix.
 
 [[sec_tenant_monitoring_security]]
 ==== Security Monitoring 
+
+[TIP]
+In addition to the Grafana GUI, Loki logs can also be retrieved using "LogCLI", the official Loki command-line tool. Because LogCLI returns LogQL query results as text, it is convenient for bulk log retrieval and processing in scripts. Specify the target Loki (loki-gateway) with the `LOKI_ADDR` environment variable or similar options. For installation and usage, see the https://grafana.com/docs/loki/latest/query/logcli/[LogCLI official documentation].
 
 * Security Monitoring Information Reference Steps
 . Access the Grafana GUI of the Tenant Logical Infrastructure in a browser +

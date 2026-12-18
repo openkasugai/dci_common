@@ -550,6 +550,49 @@ Success
 
 以上で、"PG-CDIの初期構築"は完了です。
 
+==== Gate-1 : PG-CDI基盤構築完了確認
+
+【目的】
+
+PG-CDIの初期構築が完了し、DHRCから利用するための基本設定が正常に実施されていることを確認します。
+
+【確認項目】
+
+[cols="2,3,3",options="header"]
+|===
+|確認項目
+|確認方法
+|確認結果（例）
+
+|CDIへログイン可能であること
+|cdictl -u $URL auth login
+|
+----
+Login successful.
+----
+
+|dhrcsystemアカウントが作成されていること
+|cdictl auth user list
+|
+----
+[{'username': 'cdiadmin'}, {'username': 'dhrcsystem'}]
+----
+
+|CDIコマンドが正常動作すること
+|cdictl resource list
+|
+----
+Success
+----
+|===
+
+【判定基準】
+
+全項目が正常である場合のみ次工程へ進んでください。
+
+異常がある場合は 3.1.1 PG-CDIの初期構築 の手順へ戻り原因を調査してください。
+
+
 === サーバ設定
 
 本節は、DCIを構成する各サーバに対して基本的なサーバ設定を行う手順を説明します。 +
@@ -1111,7 +1154,7 @@ virt-viewer.x86_64                                11.0-1.el9                    
 .実行手順
 [source,console]
 ----
-$ sudo snap install lxd
+$ sudo snap install lxd --channel=5.21/stable
 ----
 
 .実行結果
@@ -1843,6 +1886,55 @@ image::media/media/image54.png[width=1000]
 ----
 $ sudo snap remove maas maas-test-db
 ----
+
+==== Gate-2 : MAAS構築完了確認
+
+【目的】
+
+MAASサーバが正常に構築され、OSデプロイ基盤として利用可能であることを確認します。
+
+【確認項目】
+
+[cols="2,3,3",options="header"]
+|===
+|確認項目
+|確認方法
+|確認結果（例）
+
+|MAAS GUIへログイン可能であること
+|WebブラウザでMAAS GUIへアクセス
+|
+----
+Dashboardが表示されること
+----
+
+|MAAS APIが応答すること
+|curl http://localhost:5240/MAAS/api/2.0/version/
+|
+----
+{"version":"3.6.4"}
+----
+
+|DHCP設定が有効であること
+|MAAS GUI → Subnetを確認
+|
+----
+MAAS-provided
+----
+
+|RHELイメージが登録済みであること
+|MAAS GUI → Images を確認
+|
+----
+RHEL 9.6 Custom
+----
+|===
+
+【判定基準】
+
+全項目が正常である場合のみ次工程へ進んでください。
+
+異常がある場合は 3.2.2 MAASサーバの構築 へ戻り原因を調査してください。
 
 === DCI管理用クラスタの構築
 
@@ -3328,6 +3420,55 @@ d1-f01-k8s-worker02   Ready    <none>          54d   v1.36.3
 (すべてのノードのSTATUSがReadyになっていること)
 ----
 --
+
+==== Gate-3 : Kubernetes基盤構築完了確認
+
+【目的】
+
+DCI管理用クラスタのKubernetes基盤が正常に構築されていることを確認します。
+
+【確認項目】
+
+[cols="2,3,3",options="header"]
+|===
+|確認項目
+|確認方法
+|確認結果（例）
+
+|全NodeがReadyであること
+|kubectl get nodes
+|
+----
+STATUS が全て Ready
+----
+
+|Control Plane VIPへ疎通可能であること
+|ping <MGR-IPAddr-VIP>
+|
+----
+64 bytes from <MGR-IPAddr-VIP>
+----
+
+|Calicoが正常起動していること
+|kubectl get pods -n kube-system
+|
+----
+calico-node Running
+----
+
+|CoreDNSが正常起動していること
+|kubectl get pods -n kube-system
+|
+----
+coredns Running
+----
+|===
+
+【判定基準】
+
+全項目が正常である場合のみ次工程へ進んでください。
+
+異常がある場合は 3.3 DCI管理用クラスタの構築 へ戻り原因を調査してください。
 
 === DCIマネージャおよびDCI物理インフラ配備の事前準備
 
@@ -5000,6 +5141,133 @@ System clock synchronized: yes
 ----
 --
 
+==== Gate-4 : 管理クラスタOS共通設定完了確認
+
+【目的】
+
+管理クラスタにおける共通OS設定が正常に反映されていることを確認します。
+
+【確認項目】
+
+[cols="2,3,3",options="header"]
+|===
+|確認項目
+|確認方法
+|確認結果（例）
+
+|firewalld設定が反映されていること
+|firewall-cmd --get-active-zones
+|
+----
+k8s-node
+k8s-pod
+----
+
+|許可されたSSH通信が疎通すること
+|DCI運用者端末から各ノードのTCP/22へ接続（下記手順1）
+|Connected to <接続先IP>:22.（終了コード0）
+
+|許可されたKubernetes API通信が疎通すること
+|管理ノードから別のcontrol planeのTCP/6443へ接続（下記手順1）
+|Connected to <接続先IP>:6443.（終了コード0）
+
+|許可されたkubelet API通信が疎通すること
+|管理ノードから別のノードのTCP/10250へ接続（下記手順1）
+|Connected to <接続先IP>:10250.（終了コード0）
+
+|許可されていない通信が疎通しないこと
+|DCI運用者端末以外の端末/ノードから各ノードのTCP/22へSSH接続（下記手順2）
+|TCP接続に失敗すること。許可元からの接続成功と、接続先へのパケット到達も確認すること。
+
+|各ノード間で疎通できること
+|ping <接続先IP>
+|
+----
+0% packet loss
+----
+
+|NTP同期されていること
+|timedatectl
+|
+----
+System clock synchronized: yes
+----
+|===
+
+【firewalldの通信制御確認】
+
+3.4.1で設定した `MANAGER_CIDR`（マネージャ用CIDR）、`DCI_OPERATOR_CIDR`（DCI運用者端末用CIDR）を基に、以下を確認します。
+接続先にはVIP、Service IP、NodePortではなく、各ノードのマネージャNWのIPv4アドレスを使用してください。
+ノード自身への接続は使用せず、全control planeおよび全k8s nodeを接続先として確認してください。
+
+接続元には `ncat` が利用できるLinux端末・管理ノードを使用します。未インストールの場合、RHELでは `sudo dnf install nmap-ncat` でインストールしてください。
+以下の `<接続先IP>`、`<control plane IP>`、`<許可外の端末/ノードのIP>` は実環境の値に置き換えてください。
+DCI運用者端末の送信元IPは `DCI_OPERATOR_CIDR` に属している必要があります。
+未許可通信の確認に使用する端末/ノードの送信元IPは、`DCI_OPERATOR_CIDR` および `MANAGER_CIDR` のいずれにも属さない必要があります。
+NATや踏み台を経由する場合は、接続先で観測される送信元IPがこれらの条件を満たす経路を使用してください。
+
+. 許可されている以下の3種類の通信について、TCP接続が成功することを確認します。
++
+--
+.確認手順（DCI運用者端末から全control planeおよび全k8s nodeへ）
+[source,console]
+----
+$ ncat -4 -vz -w 5 <接続先IP> 22
+$ echo $?
+----
+
+.確認手順（MANAGER_CIDRに属する管理ノードから別の全control planeへ）
+[source,console]
+----
+$ ncat -4 -vz -w 5 <control plane IP> 6443
+$ echo $?
+----
+
+.確認手順（MANAGER_CIDRに属する管理ノードから別の全control planeおよび全k8s nodeへ）
+[source,console]
+----
+$ ncat -4 -vz -w 5 <接続先IP> 10250
+$ echo $?
+----
+
+いずれも `Connected to <接続先IP>:<ポート番号>.` が表示され、直後の `echo $?` が `0` となることを確認してください。
+接続に失敗した場合は、接続先で `sudo ss -lntp` を実行し、対象ポートがマネージャNWのIPまたは全IPv4アドレスで待ち受けていることを確認したうえで、送信元IP、経路、firewalld設定を調査してください。
+--
+
+. 許可されていない通信として、DCI運用者端末以外の端末/ノードから全control planeおよび全k8s nodeへSSH（TCP/22）接続できないことを確認します。
++
+--
+接続元には、`DCI_OPERATOR_CIDR` および `MANAGER_CIDR` のいずれにも属さない端末/ノードを使用します。
+手順1でDCI運用者端末からTCP/22への接続が成功した同じ接続先を対象にします。
+接続先で以下のパケットキャプチャを開始してから、許可外の端末/ノードで接続確認を実行してください。
+`tcpdump` が未インストールの場合、RHELでは `sudo dnf install tcpdump` でインストールしてください。
+
+.確認手順（接続先ノード）
+[source,console]
+----
+$ sudo tcpdump -ni any 'src host <許可外の端末/ノードのIP> and tcp dst port 22'
+----
+
+.確認手順（許可外の端末/ノード）
+[source,console]
+----
+$ ncat -4 -vz -w 5 <接続先IP> 22
+$ echo $?
+----
+
+`Connected to` が表示されず、タイムアウトまたは拒否によりTCP接続に失敗し、直後の `echo $?` が `0` 以外となることを確認してください。
+あわせて、接続先のキャプチャに当該端末/ノードからのTCP SYNパケット（`Flags [S]`）が表示され、送信元IPが前述のCIDR条件を満たすことを確認します。確認後は `Ctrl+C` でキャプチャを終了してください。
+
+接続できた場合は許可範囲が広すぎる可能性があるため、適用ゾーン、許可ルール、ポリシーを調査してください。
+接続に失敗しても、手順1で同じ接続先への接続が成功していない場合や、SYNパケットが到達していない場合は、firewalldによる遮断成功とは判定しないでください。サービスの待受状態や途中のネットワーク機器のACL、経路を調査して再確認してください。
+--
+
+【判定基準】
+
+全項目が正常である場合のみ次工程へ進んでください。
+
+異常がある場合は 3.4 DCIマネージャおよびDCI物理インフラ配備の事前準備 へ戻り原因を調査してください。
+
 === DCIマネージャ配備
 
 本節は、DCI全体を管理するDCIマネージャ関連コンポーネントを配備する手順を説明します。
@@ -5019,10 +5287,10 @@ image::media/media/flow5_en.png[width=432]
 ※TAGのバージョンを間違えた場合、~/.bashrcからいったん削除していただき再度実施してください。
 [source,console]
 ----
-$ echo "export TAG_MANAGER=1.0.0" >> ~/.bashrc (echo "export TAG_MANAGER=<Tag_Manager>" >> ~/.bashrc)
-$ echo "export TAG_PHYSICAL=1.0.0" >> ~/.bashrc (echo "export TAG_PHYSICAL=<Tag_Physical>" >> ~/.bashrc)
-$ echo "export TAG_TENANT=1.0.0" >> ~/.bashrc (echo "export TAG_TENANT=<Tag_Tenant>" >> ~/.bashrc)
-$ echo "export TAG_COMMON=1.0.0" >> ~/.bashrc (echo "export TAG_COMMON=<Tag_Common>" >> ~/.bashrc)
+$ echo "export TAG_MANAGER=1.1.0" >> ~/.bashrc (echo "export TAG_MANAGER=<Tag_Manager>" >> ~/.bashrc)
+$ echo "export TAG_PHYSICAL=1.1.0" >> ~/.bashrc (echo "export TAG_PHYSICAL=<Tag_Physical>" >> ~/.bashrc)
+$ echo "export TAG_TENANT=1.1.0" >> ~/.bashrc (echo "export TAG_TENANT=<Tag_Tenant>" >> ~/.bashrc)
+$ echo "export TAG_COMMON=1.1.0" >> ~/.bashrc (echo "export TAG_COMMON=<Tag_Common>" >> ~/.bashrc)
 $ source ~/.bashrc
 ----
 
@@ -5041,10 +5309,10 @@ $ env | grep TAG
 .確認結果
 [source,console]
 ----
-TAG_TENANT=1.0.0
-TAG_MANAGER=1.0.0
-TAG_PHYSICAL=1.0.0
-TAG_COMMON=1.0.0
+TAG_TENANT=1.1.0
+TAG_MANAGER=1.1.0
+TAG_PHYSICAL=1.1.0
+TAG_COMMON=1.1.0
 ----
 --
 
@@ -7314,36 +7582,12 @@ $ sudo buildah bud -t $HARBOR_MNG:30003/dci_tenant_infrastructure/temporal-clien
 $ sudo buildah push $HARBOR_MNG:30003/dci_tenant_infrastructure/temporal-workflow:${TAG_TENANT}
 $ sudo buildah push $HARBOR_MNG:30003/dci_tenant_infrastructure/temporal-gateway:${TAG_TENANT}
 $ sudo buildah push $HARBOR_MNG:30003/dci_tenant_infrastructure/temporal-client:${TAG_TENANT}
-$ helm pull temporal --repo https://go.temporal.io/helm-charts/ --version 0.73.1 --untar
-($ helm pull temporal --repo https://go.temporal.io/helm-charts/ --version <Temporal Version> --untar)
-$ cd temporal/
-$ patch -p1 < ../temporal-chart.patch
-$ cd ..
-$ helm package ./temporal
-$ helm push temporal-0.73.1.tgz oci://$HARBOR_MNG:30003/dci_tenant_infrastructure/
-($ helm push temporal-<Temporal Version>.tgz oci://$HARBOR_MNG:30003/dci_tenant_infrastructure/)
 ----
 
 .実行結果
 [source,console]
 ----
 (app-monitor-dci に含まれる Temporal 関連ソースコードから、temporal-workflow、temporal-gateway、temporal-client の3種類のコンテナイメージが ${TAG_TENANT} タグでビルドされ、Harborレジストリの dci_tenant_infrastructure プロジェクトへ登録されること)
-(Temporal 公式 Helm チャートを取得し、temporal-chart.patch による DCI 向けカスタマイズを適用した Helm チャートパッケージが生成され、Harborレジストリの OCI Helm Chart リポジトリへ登録されること)
-----
-
-.確認手順
-[source,console]
-----
-$ curl -s -u '**username**:**password**'  https://$HARBOR_MNG:30003/api/v2.0/projects/dci_tenant_infrastructure/repositories/temporal/artifacts | jq '.[] | .type as $type | .tags[]? | {type: $type, tag: .name}'
-----
-
-.確認結果
-[source,console]
-----
-{
-  "type": "CHART",
-  "tag": "0.73.1"
-}
 ----
 --
 
@@ -8744,6 +8988,60 @@ node-problem-detector   npd             1               2026-05-07 17:02:45.3606
 ----
 --
 
+==== Gate-5 : 監視・ログ基盤完了確認
+
+【目的】
+
+監視・メトリクス・ログ基盤が正常に利用可能であることを確認します。
+
+【確認項目】
+
+[cols="2,3,3",options="header"]
+|===
+|確認項目
+|確認方法
+|確認結果（例）
+
+|Grafanaへアクセス可能であること
+|ブラウザでGrafana GUIへアクセス
+|
+----
+ログイン画面が表示される
+----
+
+|ログが取得できること
+|Grafana Explore → Loki
+|
+----
+ログが表示される
+----
+
+|メトリクスが取得できること
+|Grafana Dashboard
+|
+----
+CPU/Memoryメトリクスが表示される
+----
+|===
+
+【ログの確認・保存について】
+
+構築後のログの扱いについて、DHRCでは以下の使い分けを想定しています。
+
+* 短期間のログ確認 +
+Grafana GUIからLokiに溜まっているログを確認します（上表の確認はこの操作に相当します）。 +
+ただし、ログ出力量の多いPodのログは、`kubectl logs` コマンドでは直近のログしか取得できず、Grafana GUIからダウンロードする場合も性能上、取得件数に上限があります。長期間分や大量のログを取得する場合は、下記のLogCLIを使用してください。
+* 定期的なログの保存 +
+LogCLIを使って定期的にLokiからログを取得し、DCI管理用クラスタの外部など別の場所に保存します。 +
+ログ出力量の多いPodのログを取得する場合は、LogCLIで取得件数を指定し、取得範囲（期間）をずらしながらコマンドを複数回実行して取得します。 +
+Lokiに溜まるログのデフォルト保存期間は10日間（`retention_period: 240h`）であるため、10日より短い間隔で実施する想定です。保存期間を超えたログはLokiから削除され、取得できなくなります。
+
+【判定基準】
+
+全項目が正常である場合のみ次工程へ進んでください。
+
+異常がある場合は 3.5.12 監視用プロセス(kube-prometheus-stack/loki/vector)の配備 へ戻り原因を調査してください。
+
 ==== CloudNativePGのインストール `@control plane`
 
 . CloudNativePGのリポジトリを登録します。
@@ -9063,6 +9361,50 @@ database-cluster-2   1/1     Running   0   　　　　　　1d
 database-cluster-3   1/1     Running   0　　　　　　   1d
 ----
 --
+
+==== Gate-6 : 共通基盤サービス完了確認
+
+【目的】
+
+DCIマネージャが利用する共通基盤サービスが正常に利用可能であることを確認します。
+
+【確認項目】
+
+[cols="2,3,3",options="header"]
+|===
+|確認項目
+|確認方法
+|確認結果（例）
+
+|Harbor GUIへアクセス可能であること
+|ブラウザでHarborへ接続
+|
+----
+Harbor Dashboard表示
+----
+
+|Harbor関連Podが正常起動していること
+|kubectl get pods -n harbor
+|
+----
+全Pod Running
+----
+
+|PostgreSQLが正常起動していること
+|kubectl get pods -n database
+|
+----
+database-cluster-1 Running
+database-cluster-2 Running
+database-cluster-3 Running
+----
+|===
+
+【判定基準】
+
+全項目が正常である場合のみ次工程へ進んでください。
+
+異常がある場合は 3.5.13～3.5.14 の手順へ戻り原因を調査してください。
 
 ==== 物理インフラgRPCのmTLS対応用のCA/Issuer作成 `@control plane`
 
@@ -9434,6 +9776,65 @@ config:
 ----
 --
 
+. （任意）1台のVMホスト構成オプション（`--single-vm-host-mode`）を有効にします。
++
+※小規模な検証環境向けのオプションです。有効にすると、1台のVMホストに同一クラスタのコントロールプレーンのVMを3台、およびワーカーのVMを配置できるようになります。
++
+※デフォルトは無効（`false`）です。無効の場合は、冗長化のため同一クラスタのコントロールプレーンのVMは1台のVMホストに1台までとなり、コントロールプレーン用とワーカー用のVMホストも分けて作成されます。
++
+※有効にした場合、コントロールプレーンの冗長性は保証されません。本番環境では有効にしないでください。
++
+※有効にする場合は、以下を前提とします。
++
+※(1) 構成管理DBのt_cots_server_poolテーブルに、VMホストとして使用するCOTSサーバを、コントロールプレーンのロール（server_role）、およびVMホスト用のデプロイ種別（deployment_type）で登録しておくこと。
++
+※(2) VMホストのCPU・メモリ・ストレージが、コントロールプレーンのVM 3台分とワーカーのVM分の合計を満たしていること。
++
+※本オプションを使用しない場合は、本手順をスキップしてください。
++
+--
+.実行手順
+[source,console]
+----
+$ vi dist/chart/values.yaml
+----
+
+※controllerManager.container.argsに `--single-vm-host-mode=true` を追記します。
+
+[source,bash]
+----
+controllerManager:
+  container:
+    args:
+      - "--leader-elect"
+      - "--metrics-bind-address=:8443"
+      - "--health-probe-bind-address=:8081"
+      - "--config-name=resource-pool-manager-config"
+      - "--config-namespace=resource-pool-manager-system"
+      - "--ttl-seconds-after-completed=3600"
+      - "--single-vm-host-mode=true"
+----
+保存前に内容に間違いが無いかを確認してください。
+
+.実行結果
+[source,console]
+----
+特になし
+----
+
+.確認手順
+[source,console]
+----
+特になし（ファイル編集時に確認するため改めての確認はスキップとする）
+----
+
+.確認結果
+[source,console]
+----
+特になし（ファイル編集時に確認するため改めての確認はスキップとする）
+----
+--
+
 . helmを用いてresource-pool-managerをインストールします。
 +
 --
@@ -9479,6 +9880,54 @@ $ helm list -n resource-pool-manager-system
 ----
 NAME                    NAMESPACE                       REVISION        UPDATED                                 STATUS          CHART                             APP VERSION
 resource-pool-manager   resource-pool-manager-system    1               2026-05-07 17:14:20.963576749 +0900 JST deployed        resource-pool-manager-v0.4.3      v0.4.3
+----
+--
+
+. （任意）配備後に1台のVMホスト構成オプション（`--single-vm-host-mode`）の有効・無効を切り替えます。
++
+※本オプションは、resource-pool-managerの配備後でも有効・無効を切り替えることができます。dist/chart/values.yamlのcontrollerManager.container.argsを編集してhelm upgradeを実行すると、resource-pool-managerのPodが再起動し、切り替えた設定が反映されます。
++
+※有効にする場合は `--single-vm-host-mode=true` を追記し、無効にする場合は `--single-vm-host-mode=true` の行を削除します（または `--single-vm-host-mode=false` に変更します）。
++
+※切り替えた設定は、切り替え以降に行われるVMの配置先の決定に適用されます。配備済みのVMやVMホストが移動・再作成されることはありません。
++
+※切り替えを行わない場合は、本手順をスキップしてください。
++
+--
+.実行手順
+[source,console]
+----
+$ cd ~/dci_manager/resource-pool-manager/
+$ vi dist/chart/values.yaml
+※controllerManager.container.argsの `--single-vm-host-mode` を追記・削除します。
+$ CHART_VERSION=$(yq -r .version ./dist/chart/Chart.yaml)
+$ helm upgrade --install resource-pool-manager oci://$HARBOR_MNG:30003/dci_manager/resource-pool-manager -n resource-pool-manager-system --create-namespace -f ./dist/chart/values.yaml --set controllerManager.container.image.repository=$HARBOR_MNG:30003/dci_manager/resource-pool-manager --set controllerManager.container.image.tag=${TAG_MANAGER} --set alertReceiver.container.image.repository=$HARBOR_MNG:30003/dci_manager/rpm-alert-receiver --set alertReceiver.container.image.tag=${TAG_MANAGER} --version ${CHART_VERSION}
+----
+
+.実行結果
+[source,console]
+----
+Release "resource-pool-manager" has been upgraded. Happy Helming!
+（以下略）
+----
+
+.確認手順
+[source,console]
+----
+$ kubectl get deployment resource-pool-manager-controller-manager -n resource-pool-manager-system -o jsonpath='{.spec.template.spec.containers[0].args}{"\n"}'
+$ kubectl logs -n resource-pool-manager-system deployment/resource-pool-manager-controller-manager | grep "single VM host mode"
+----
+
+.確認結果
+[source,console]
+----
+（有効にした場合）
+argsに "--single-vm-host-mode=true" が含まれること。
+ログに "WARNING: single VM host mode is enabled; control plane redundancy is not guaranteed" が出力されること。
+
+（無効にした場合）
+argsに "--single-vm-host-mode=true" が含まれないこと。
+ログに上記のWARNINGが出力されないこと。
 ----
 --
 
@@ -11329,6 +11778,42 @@ $ sudo systemctl status rsyslog
              mq28642 /usr/sbin/rsyslogd -n
 ----
 --
+
+==== Gate-7 : DCIマネージャ機能完了確認
+
+【目的】
+
+DCIマネージャの主要機能が正常に利用可能であることを確認します。
+
+【確認項目】
+
+[cols="2,3,3",options="header"]
+|===
+|確認項目
+|確認方法
+|確認結果（例）
+
+|Gateway経由でDB-APIへ到達可能であること
+|curl -k -s --resolve db-api.local:8443:<LB-Service-VIP> https://db-api.local:8443/t_cots_server_pool
+|
+----
+[]
+またはJSON形式データ
+----
+
+|DB-APIが正常応答すること
+|上記curl結果確認
+|
+----
+HTTP 200 OK
+----
+|===
+
+【判定基準】
+
+全項目が正常である場合のみ次工程へ進んでください。
+
+異常がある場合は 3.5.15～3.5.20 の手順へ戻り原因を調査してください。
 
 === DCI物理インフラの配備 `@control plane`
 
@@ -14314,19 +14799,19 @@ NVIDIA Mellanox ConnectXシリーズを想定
 
 |DCIマネージャのTagのバージョン
 |<Tag_Manager>
-|1.0.0
+|1.1.0
 
 |DCI物理インフラのTagのバージョン
 |<Tag_Physical>
-|1.0.0
+|1.1.0
 
 |DCIテナント論理インフラのTagのバージョン
 |<Tag_Tenant>
-|1.0.0
+|1.1.0
 
 |DCI CommonのTagのバージョン
 |<Tag_Common>
-|1.0.0
+|1.1.0
 
 |Kyvernoのバージョン
 |<Kyverno Version>
